@@ -1,8 +1,11 @@
 import React, { useEffect, useRef } from "react";
 
+import CallManagerService from "@/src/services/call-manager.service";
+import TwilioVoiceService from "@/src/services/twilio-voice.service";
 import { styles } from "@/src/style/communication.style";
 import { Phone, PhoneOff, User } from "lucide-react-native";
 import {
+  Alert,
   Animated,
   ImageBackground,
   SafeAreaView,
@@ -16,12 +19,16 @@ type IncomingCallScreenProps = {
   callerNumber: string;
   onAnswer: () => void;
   onDecline: () => void;
+  callUUID?: string;
+  callSid?: string;
 };
 const IncomingCallScreen = ({
   callerName,
   callerNumber,
   onAnswer,
   onDecline,
+  callUUID,
+  callSid,
 }: IncomingCallScreenProps) => {
   // Simple pulse animation
   const pulseAnim = useRef(new Animated.Value(1)).current;
@@ -42,6 +49,54 @@ const IncomingCallScreen = ({
       ])
     ).start();
   }, [pulseAnim]);
+
+  const handleAnswer = async () => {
+    try {
+      console.log("📞 Answering call:", callUUID);
+
+      // Accept Twilio voice call for real audio
+      try {
+        await TwilioVoiceService.acceptCall();
+        console.log("✅ Twilio voice call accepted");
+      } catch (voiceError) {
+        console.warn("⚠️ Twilio voice accept failed:", voiceError);
+      }
+
+      // Update native CallKeep UI
+      if (callUUID) {
+        await CallManagerService.reportCallConnected(callUUID);
+      }
+
+      onAnswer();
+    } catch (error) {
+      console.error("Error answering call:", error);
+      Alert.alert("Error", "Failed to answer call");
+    }
+  };
+
+  const handleDecline = async () => {
+    try {
+      console.log("📴 Declining call:", callUUID);
+
+      // Reject Twilio voice call
+      try {
+        await TwilioVoiceService.rejectCall();
+        console.log("✅ Twilio voice call rejected");
+      } catch (voiceError) {
+        console.warn("⚠️ Twilio voice reject failed:", voiceError);
+      }
+
+      // Update native CallKeep UI
+      if (callUUID) {
+        await CallManagerService.reportCallEnded(callUUID, 2);
+      }
+
+      onDecline();
+    } catch (error) {
+      console.error("Error declining call:", error);
+      Alert.alert("Error", "Failed to decline call");
+    }
+  };
 
   return (
     <ImageBackground
@@ -73,7 +128,7 @@ const IncomingCallScreen = ({
               <View style={styles.actionLabelContainer}>
                 <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
                   <TouchableOpacity
-                    onPress={onDecline}
+                    onPress={handleDecline}
                     style={[
                       styles.largeCircleButton,
                       { backgroundColor: "#EF4444" },
@@ -88,7 +143,7 @@ const IncomingCallScreen = ({
               <View style={styles.actionLabelContainer}>
                 <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
                   <TouchableOpacity
-                    onPress={onAnswer}
+                    onPress={handleAnswer}
                     style={[
                       styles.largeCircleButton,
                       { backgroundColor: "#22C55E" },
